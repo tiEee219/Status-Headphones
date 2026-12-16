@@ -109,15 +109,17 @@ function setMode(mode) {
 }
 
 function setScreen(screen, auto) {
-  var wasDnd = state.screen == 'dnd';
+  var oldScreen = state.screen;
   var oldDnd = state.dnd;
-  if (screen == 'dnd' && wasDnd && !auto) state.dnd = state.dnd == 1 ? 2 : 1;
+  if (screen == 'dnd' && oldScreen == 'dnd') state.dnd = state.dnd == 1 ? 2 : 1;
   state.screen = screen;
   render();
 
+  if (screen == oldScreen && state.dnd == oldDnd) return;
+  state.choice = null;
   if (auto) return;
   if (screen == 'playing') choose('np');
-  if (screen == 'dnd' && (!wasDnd || state.dnd > oldDnd)) choose('brighter');
+  if (screen == 'dnd' && (oldScreen != 'dnd' || state.dnd > oldDnd)) choose('brighter');
 }
 
 function toggleMusic() {
@@ -172,7 +174,7 @@ async function say(name) {
 function choose(kind) {
   if (!state.waiting && !state.asking) return;
   if (state.onChoice) state.onChoice(kind);
-  else if (!state.choice) state.choice = kind;
+  else state.choice = kind;
 }
 
 function waitForChoice() {
@@ -379,6 +381,7 @@ $('#res-silent').onclick = function () { choose('silent'); };
 for (var m in modeButtons) modeButtons[m].onclick = setMode.bind(null, m);
 for (var s in screenButtons) screenButtons[s].onclick = setScreen.bind(null, s, false);
 
+setMusicVolume($('#volume').value);
 render();
 showPage('intro');
 requestAnimationFrame(updateMeters);

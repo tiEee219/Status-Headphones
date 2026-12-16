@@ -7,10 +7,10 @@ modes.adaptive = modes.nc;
 var ctx;
 var buffers = {};
 var channels = {};
-var volumeGain, streetGain, footGain, musicGain;
+var mainGain, streetGain, footGain, musicGain;
 var streetSource, footSource, musicSource;
 var talking = [];
-var musicVolume = 0.8;
+var musicVolume;
 var musicPosition = 0;
 var musicStartedAt = 0;
 
@@ -25,19 +25,19 @@ function makeChannel() {
   var gain = ctx.createGain();
   var analyser = ctx.createAnalyser();
   gain.connect(analyser);
-  analyser.connect(volumeGain);
+  analyser.connect(mainGain);
   return { input: gain, gain: gain, analyser: analyser, data: new Float32Array(analyser.fftSize) };
 }
 
 async function setupSound() {
   ctx = new AudioContext();
 
-  volumeGain = ctx.createGain();
-  volumeGain.gain.value = 0.8;
+  mainGain = ctx.createGain();
+  mainGain.gain.value = 0.8;
   var compressor = ctx.createDynamicsCompressor();
   compressor.threshold.value = -10;
   compressor.ratio.value = 4;
-  volumeGain.connect(compressor);
+  mainGain.connect(compressor);
   compressor.connect(ctx.destination);
 
   channels.street = makeChannel();
@@ -79,11 +79,15 @@ function setSoon(param, value) {
   param.setTargetAtTime(value, ctx.currentTime, 0.25);
 }
 
-function rampTo(param, value, seconds) {
+function ramp(param, from, to, seconds) {
   var now = ctx.currentTime;
   param.cancelScheduledValues(now);
-  param.setValueAtTime(param.value, now);
-  param.linearRampToValueAtTime(value, now + seconds);
+  param.setValueAtTime(from, now);
+  param.linearRampToValueAtTime(to, now + seconds);
+}
+
+function rampTo(param, value, seconds) {
+  ramp(param, param.value, value, seconds);
 }
 
 function updateSound() {
@@ -117,23 +121,22 @@ function updateSound() {
   setSoon(channels.music.gain.gain, music);
 }
 
-function playLoop(name, target) {
+function playLoop(name, target, position) {
   var source = ctx.createBufferSource();
   source.buffer = buffers[name];
   source.loop = true;
   source.connect(target);
-  source.start();
+  source.start(0, position);
   return source;
 }
 
 function startStreet() {
-  streetGain.gain.setValueAtTime(0, ctx.currentTime);
-  rampTo(streetGain.gain, 1.8, 3);
-  streetSource = playLoop('street', streetGain);
+  ramp(streetGain.gain, 0, 1.8, 3);
+  streetSource = playLoop('street', streetGain, 0);
 }
 
 function walkTo(level, seconds) {
-  if (!footSource) footSource = playLoop('footsteps', footGain);
+  if (!footSource) footSource = playLoop('footsteps', footGain, 0);
   rampTo(footGain.gain, level * 5, seconds);
 }
 
@@ -150,13 +153,8 @@ function stopFootsteps() {
 }
 
 function playMusic() {
-  musicGain.gain.setValueAtTime(0, ctx.currentTime);
-  rampTo(musicGain.gain, 0.56 * musicVolume, 0.8);
-  musicSource = ctx.createBufferSource();
-  musicSource.buffer = buffers.music;
-  musicSource.loop = true;
-  musicSource.connect(musicGain);
-  musicSource.start(0, musicPosition);
+  ramp(musicGain.gain, 0, 0.56 * musicVolume, 0.8);
+  musicSource = playLoop('music', musicGain, musicPosition);
   musicStartedAt = ctx.currentTime;
 }
 
